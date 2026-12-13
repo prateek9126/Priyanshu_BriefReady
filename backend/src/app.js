@@ -58,6 +58,14 @@ export function createApp(options = {}) {
     })
   );
 
+  // Preserve pre-parsed bodies in serverless runtimes if stream is already drained.
+  app.use((req, _res, next) => {
+    if (req.body !== undefined && !req._body && req.readableEnded) {
+      req._body = true;
+    }
+    next();
+  });
+
   app.use(express.json());
 
   // Handle malformed JSON bodies cleanly with JSON error output.

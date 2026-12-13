@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { AiAnalyzer, Provider } from "../src/aiAnalyzer.js";
 import { AnalysisService } from "../src/analysisService.js";
 import { createApp } from "../src/app.js";
 import { Category } from "../src/category.js";
+import vercelHandler from "../../api/index.js";
 
 function findPoint(result, category, status) {
   return (
@@ -257,5 +259,32 @@ describe("HTTP API", () => {
       assert.match(data.notice, /^AI draft \(groq\), verified:/);
       assert.ok(findPoint(data, "budget", "Missing"));
     });
+  });
+
+  it("Vercel serverless handler (api/index.js) serves /api/health and /api/analyze", async () => {
+    const server = await new Promise((resolve) => {
+      const s = http.createServer(vercelHandler).listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const { port } = server.address();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const health = await fetch(`${baseUrl}/api/health`);
+      assert.equal(health.status, 200);
+      assert.deepEqual(await health.json(), { status: "ok" });
+
+      const analyze = await fetch(`${baseUrl}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "Build a modern website quickly" }),
+      });
+      assert.equal(analyze.status, 200);
+      const data = await analyze.json();
+      assert.equal(data.mode, "rules");
+      assert.ok(findPoint(data, "deliverable", "Confirmed"));
+    } finally {
+      await new Promise((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve()))
+      );
+    }
   });
 });
